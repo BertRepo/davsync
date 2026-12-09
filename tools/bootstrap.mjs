@@ -11,6 +11,7 @@ catch {
   if(hash!=='87a0d71a14724f11f894ace1db95915488e629a49e88fb798e28c66d8fe3e7c7')throw new Error('WebDAV archive integrity mismatch');
   console.log('WebDAV archive SHA256',hash);
   await fs.mkdir('.mooncakes',{recursive:true});await fs.writeFile('.mooncakes/webdav.zip',bytes);
+  await fs.mkdir(dest,{recursive:true});
   const result=process.platform==='win32'
     ?spawnSync('powershell',['-NoProfile','-Command',`Expand-Archive -LiteralPath '.mooncakes/webdav.zip' -DestinationPath '${dest}' -Force`],{stdio:'inherit'})
     :spawnSync('unzip',['-q','.mooncakes/webdav.zip','-d',dest],{stdio:'inherit'});
