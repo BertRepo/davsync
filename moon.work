@@ -1,1 +1,1 @@
-members = [".", ".mooncakes/liu-fang38/webdav"]
+members = [".", ".mooncakes/liu-fang38/webdav", "examples/consumer"]

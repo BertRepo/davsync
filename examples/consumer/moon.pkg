@@ -1,0 +1,2 @@
+import { "davsync/core" @davsync }
+pkgtype(kind: "executable")

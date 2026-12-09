@@ -42,3 +42,43 @@ test "invalid-token namespace and conditional write" {
 test "DTD external entity refused" {
   assert_true(try {ignore(parse_report("<!DOCTYPE a [<!ENTITY x SYSTEM 'file:///secret'>]><multistatus xmlns='DAV:'>&x;</multistatus>","/c/"));false} catch {_=>true})
 }
+///|
+test "state machine invalid token 403 and observed Xandikos 412" {
+  let old : Snapshot = {token:"opaque",resources:[{href:"/c/a",etag:"e",body:"QQ=="}]}
+  for http in [403,412] {
+    let s = accept_report(begin(old),http,"<error xmlns='DAV:'><valid-sync-token/></error>","/c/")
+    assert_true(s.full)
+    assert_eq(s.token,"")
+    assert_eq(s.old.resources.length(),1)
+    assert_true(try {ignore(finish(s,[]));false} catch {_=>true})
+  }
+  assert_true(try {ignore(accept_report(begin(old),403,"<error xmlns='DAV:'><need-privileges/></error>","/c/"));false} catch {_=>true})
+}
+///|
+test "continuation cannot commit and opaque token must advance" {
+  let s = begin({token:"",resources:[]})
+  let xml = "<multistatus xmlns='DAV:'><sync-token>page-z</sync-token><response><href>/c/</href><status>HTTP/1.1 507 Insufficient Storage</status></response></multistatus>"
+  let page = accept_report(s,207,xml,"/c/")
+  assert_eq(page.phase,"report")
+  assert_true(try {ignore(finish(page,[]));false} catch {_=>true})
+  assert_true(try {ignore(accept_report(page,207,xml,"/c/"));false} catch {_=>true})
+  let done = accept_report(page,207,"<multistatus xmlns='DAV:'><sync-token>arbitrary-a</sync-token></multistatus>","/c/")
+  assert_eq(finish(done,[]).token,"arbitrary-a")
+}
+///|
+test "missing token and duplicate href rejected" {
+  assert_true(try {ignore(accept_report(begin({token:"",resources:[]}),207,"<multistatus xmlns='DAV:'/>","/c/"));false} catch {_=>true})
+  assert_true(try {ignore(parse_report("<multistatus xmlns='DAV:'><response><href>/c/a</href><status>HTTP/1.1 404 Not Found</status></response><response><href>/c/a</href><status>HTTP/1.1 404 Not Found</status></response></multistatus>","/c/"));false} catch {_=>true})
+}
+///|
+test "fallback retains old data until full listing and bodies completed" {
+  let old : Snapshot = {token:"old",resources:[{href:"/c/a",etag:"e",body:"QQ=="}]}
+  let s = accept_report(begin(old),405,"","/c/")
+  assert_true(s.fallback)
+  assert_eq(s.old,old)
+  let complete = accept_report(s,207,"<multistatus xmlns='DAV:'/>","/c/")
+  let next = finish(complete,[])
+  assert_eq(next.resources.length(),0)
+  assert_eq(next.token,"")
+}
+

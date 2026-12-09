@@ -2,4 +2,4 @@ import {
   "davsync/core" @core,
   "moonbitlang/core/json",
 }
-options("is-main": true)
+pkgtype(kind: "executable")

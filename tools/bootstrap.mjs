@@ -8,6 +8,7 @@ catch {
   const r=await fetch(url);if(!r.ok)throw new Error(`dependency HTTP ${r.status}`);
   const bytes=Buffer.from(await r.arrayBuffer());
   const hash=crypto.createHash('sha256').update(bytes).digest('hex');
+  if(hash!=='87a0d71a14724f11f894ace1db95915488e629a49e88fb798e28c66d8fe3e7c7')throw new Error('WebDAV archive integrity mismatch');
   console.log('WebDAV archive SHA256',hash);
   await fs.mkdir('.mooncakes',{recursive:true});await fs.writeFile('.mooncakes/webdav.zip',bytes);
   const result=process.platform==='win32'

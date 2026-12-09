@@ -1,0 +1,18 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "davsync/core/cmd/bridge"
+
+import {
+  "moonbitlang/core/json",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+#derive(@json.FromJson)
+type Request
+
+// Type aliases
+
+// Traits

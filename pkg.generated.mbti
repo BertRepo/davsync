@@ -1,0 +1,77 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "davsync/core"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn accept_report(Session, Int32, String, String) -> Session raise
+
+pub fn begin(Snapshot) -> Session
+
+pub fn begin_at(Snapshot, String) -> Session raise SyncError
+
+pub fn canonical_href(String, String) -> String raise SyncError
+
+pub fn commit(Snapshot, Batch, Array[Resource], Bool) -> Snapshot raise SyncError
+
+pub fn finish(Session, Array[Resource]) -> Snapshot raise SyncError
+
+pub fn invalid_token(String) -> Bool
+
+pub fn parse_report(String, String) -> Batch raise
+
+pub fn report_request(String) -> String raise SyncError
+
+pub fn write_condition(String) -> String raise SyncError
+
+// Errors
+#derive(@debug.Debug)
+pub(all) suberror SyncError {
+  Invalid(String)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Batch {
+  token : String
+  changes : Array[Change]
+  truncated : Bool
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Change {
+  href : String
+  etag : String
+  deleted : Bool
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Resource {
+  href : String
+  etag : String
+  body : String
+}
+
+#derive(@debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Session {
+  old : Snapshot
+  full : Bool
+  fallback : Bool
+  token : String
+  changes : Array[Change]
+  pages : Int32
+  phase : String
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Snapshot {
+  token : String
+  resources : Array[Resource]
+}
+
+// Type aliases
+
+// Traits

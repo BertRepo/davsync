@@ -19,7 +19,7 @@ pub fn accept_report(s : Session, http : Int, xml : String, collection : String)
   if s.phase != "report" { raise Invalid("unexpected REPORT in phase " + s.phase) }
   if s.pages >= 64 { raise Invalid("page budget exceeded") }
   let pages = s.pages + 1
-  if !s.fallback && http == 403 && invalid_token(xml) {
+  if !s.fallback && (http == 403 || http == 412) && invalid_token(xml) {
     if s.full { raise Invalid("server rejected initial sync token") }
     return {old:s.old,full:true,fallback:false,token:"",changes:[],pages,phase:"report"}
   }
@@ -28,6 +28,7 @@ pub fn accept_report(s : Session, http : Int, xml : String, collection : String)
   }
   if http != 207 { raise Invalid("listing HTTP " + http.to_string()) }
   let b = parse_report(xml,collection)
+  if !s.fallback && b.token == "" { raise Invalid("REPORT missing sync-token") }
   let changes = s.changes.copy()
   for c in b.changes {
     for i = changes.length() - 1; i >= 0; i = i - 1 {

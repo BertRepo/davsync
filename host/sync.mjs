@@ -19,12 +19,12 @@ export async function sync(collection,store) {
   if(!['http:','https:'].includes(url.protocol)||!url.pathname.endsWith('/')||url.username||url.password||url.search||url.hash) throw new Error('collection must be an HTTP(S) URL ending in /, without credentials/query/fragment');
   return withStore(store,async(old,save)=>{
     if(old.collection && old.collection!==url.href) throw new Error('store belongs to another collection');
-    let session=core('begin',{old}), requests=0;
+    let session=core('begin',{old,collection:url.href}), requests=0;
     const request=async(...args)=> {if(++requests>256) throw new Error('request budget exceeded');return transport(...args);};
     while(session.phase==='report') {
       const body=session.fallback ? "<D:propfind xmlns:D='DAV:'><D:prop><D:getetag/><D:resourcetype/></D:prop></D:propfind>" : core('request',{token:session.token});
       const r=await request(url,{method:session.fallback?'PROPFIND':'REPORT',headers:{Depth:'1','Content-Type':'application/xml; charset=utf-8'},body});
-      session=core('accept',{session,status:r.status,xml:r.body.toString('utf8'),collection:url.pathname});
+      session=core('accept',{session,status:r.status,xml:r.body.toString('utf8'),collection:url.href});
     }
     const fetched=[];
     for(const change of session.changes) {

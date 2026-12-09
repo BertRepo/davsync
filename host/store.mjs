@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import {randomUUID} from 'node:crypto';
 export async function withStore(directory, fn) {
   await fs.mkdir(directory, {recursive:true});
   const lock = path.join(directory,'writer.lock');
@@ -14,12 +15,14 @@ export async function withStore(directory, fn) {
     try { const stat=await fs.stat(file); if(stat.size>150*1024*1024) throw new Error('snapshot budget'); old=JSON.parse(await fs.readFile(file,'utf8')); }
     catch(e) { if(e.code!=='ENOENT') throw e; }
     return await fn(old,async snapshot=>{
-      const temp=path.join(directory,`snapshot.${process.pid}.tmp`);
+      const temp=path.join(directory,`snapshot.${process.pid}.${randomUUID()}.tmp`);
       const h=await fs.open(temp,'wx',0o600);
       try { await h.writeFile(JSON.stringify(snapshot)); await h.sync(); } finally { await h.close(); }
+      if(process.env.DAVSYNC_CRASH==='before-rename') process.exit(86);
       if(process.env.DAVSYNC_FAIL==='before-rename') throw new Error('injected before atomic rename');
       await fs.rename(temp,file);
       if(process.platform!=='win32') { const d=await fs.open(directory,'r'); try {await d.sync();} finally {await d.close();} }
+      if(process.env.DAVSYNC_CRASH==='after-rename') process.exit(86);
       if(process.env.DAVSYNC_FAIL==='after-rename') throw new Error('injected after atomic rename');
     });
   } finally {await handle.close(); await fs.unlink(lock);}

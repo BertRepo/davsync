@@ -1,0 +1,40 @@
+name: CalDAV protocol and interoperability
+on: [push, pull_request]
+jobs:
+  js:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned MoonBit RC1 in isolated directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          export MOON_HOME="$RUNNER_TEMP/moon-rc1"
+          mkdir -p "$MOON_HOME/lib"
+          curl -fsSL 'https://cli.moonbitlang.com/binaries/1.0.0-rc1%2B3c0520448/moonbit-linux-x86_64.tar.gz' -o "$RUNNER_TEMP/moon.tar.gz"
+          echo "113527a9037fe12e463e6ac1e7698116bf703730243096328e4ac7e2774307c0  $RUNNER_TEMP/moon.tar.gz" | sha256sum -c -
+          tar xzf "$RUNNER_TEMP/moon.tar.gz" -C "$MOON_HOME"
+          curl -fsSL 'https://cli.moonbitlang.com/cores/core-1.0.0-rc1%2B3c0520448.tar.gz' -o "$RUNNER_TEMP/core.tar.gz"
+          echo "a3f7d82f1195e28ad9aad7b9b8b4cbca490cbf8146b306a376ea3beba4173751  $RUNNER_TEMP/core.tar.gz" | sha256sum -c -
+          tar xzf "$RUNNER_TEMP/core.tar.gz" -C "$MOON_HOME/lib"
+          export PATH="$MOON_HOME/bin:$PATH"
+          moon -C "$MOON_HOME/lib/core" bundle --warn-list -a --all
+          echo "MOON_HOME=$MOON_HOME" >> "$GITHUB_ENV"
+          echo "$MOON_HOME/bin" >> "$GITHUB_PATH"
+      - run: node tools/bootstrap.mjs
+      - run: moon check . cmd/bridge --target js
+      - run: moon test . --target js
+      - run: moon build cmd/bridge --target js --release
+      - run: moon run examples/consumer --target js
+      - run: node tests/faults.mjs
+      - name: Install isolated test servers
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -r tests/requirements.txt
+      - run: node tools/interop.mjs

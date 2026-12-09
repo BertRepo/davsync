@@ -6,3 +6,5 @@ target/
 *.zip
 *.tmp
 node_modules/
+pip-metadata-*/
+pip-unpack-*/

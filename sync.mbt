@@ -62,12 +62,13 @@ pub fn parse_report(xml : String, collection : String) -> Batch raise {
   let token = text(root, "sync-token")
   if token.length() > 8192 { raise Invalid("token too large") }
   let changes : Array[Change] = []
+  let collection_identity = canonical_href(collection,collection)
   let mut truncated = false
   for response in children(root, "response") {
-    let href = text(response, "href")
+    let href = canonical_href(text(response, "href"),collection)
     if href == "" || href.length() > 8192 { raise Invalid("invalid href") }
     let direct = text(response, "status")
-    if href == collection {
+    if href == collection_identity {
       if status(direct, "507") { truncated = true }
       else if direct != "" && !status(direct, "200") { raise Invalid("collection failure") }
       continue
@@ -145,6 +146,13 @@ pub fn commit(old : Snapshot, batch : Batch, fetched : Array[Resource], full : B
     if !change.deleted {
       match found { Some(r) => next.push(r); None => () }
     }
+  }
+  if next.length() > 10000 { raise Invalid("snapshot resource budget") }
+  let mut total = 0
+  for r in next {
+    if r.body.length() > 1398104 { raise Invalid("ICS exceeds 1 MiB encoded budget") }
+    total += r.body.length()
+    if total > 89478488 { raise Invalid("snapshot exceeds 64 MiB body budget") }
   }
   { token: batch.token, resources: next }
 }

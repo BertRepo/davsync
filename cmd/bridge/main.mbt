@@ -20,7 +20,7 @@ fn main {
   try {
     let r : Request = @json.from_json(@json.parse(input()))
     let result : Json = match r.op {
-      "begin" => @json.ToJson::to_json(@core.begin(r.old))
+      "begin" => @json.ToJson::to_json(@core.begin_at(r.old,r.collection))
       "accept" => @json.ToJson::to_json(@core.accept_report(r.session,r.status,r.xml,r.collection))
       "finish" => @json.ToJson::to_json(@core.finish(r.session,r.fetched))
       "parse" => @json.ToJson::to_json(@core.parse_report(r.xml, r.collection))
@@ -31,5 +31,8 @@ fn main {
       _ => { "error": "unknown operation" }
     }
     output(({ "ok": result } : Json).stringify())
-  } catch { e => output(({ "error": e.to_string() } : Json).stringify()) }
+  } catch {
+    @core.Invalid(message) => output(({ "error": message } : Json).stringify())
+    e => output(({ "error": e.to_string() } : Json).stringify())
+  }
 }
