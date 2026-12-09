@@ -1,0 +1,8 @@
+_build/
+target/
+.mooncakes/
+.venv/
+.test-data/
+*.zip
+*.tmp
+node_modules/

@@ -1,0 +1,158 @@
+///| DavSync owns protocol decisions; the host owns only HTTP and durable bytes.
+pub(all) suberror SyncError { Invalid(String) } derive(Debug)
+
+///|
+pub(all) struct Change {
+  href : String
+  etag : String
+  deleted : Bool
+} derive(Debug, Eq, ToJson, @json.FromJson)
+
+///|
+pub(all) struct Batch {
+  token : String
+  changes : Array[Change]
+  truncated : Bool
+} derive(Debug, Eq, ToJson, @json.FromJson)
+
+///| Raw ICS is base64 so JSON cannot normalize CRLF or arbitrary octets.
+pub(all) struct Resource {
+  href : String
+  etag : String
+  body : String
+} derive(Debug, Eq, ToJson, @json.FromJson)
+
+///|
+pub(all) struct Snapshot {
+  token : String
+  resources : Array[Resource]
+} derive(Debug, Eq, ToJson, @json.FromJson)
+
+///|
+fn children(e : @webdav.XmlElement, name : String) -> Array[@webdav.XmlElement] {
+  e.content.filter_map(fn(c) {
+    match c {
+      Element(x) => if x.uri == "DAV:" && x.name == name { Some(x) } else { None }
+      _ => None
+    }
+  })
+}
+
+///|
+fn text(e : @webdav.XmlElement, name : String) -> String {
+  let xs = children(e, name)
+  if xs.length() == 1 { xs[0].text_content() } else { "" }
+}
+
+///|
+fn status(s : String, n : String) -> Bool {
+  let parts = s.split(" ").collect()
+  parts.length() >= 2 && parts[1] == n
+}
+
+///| Root token and DAV namespace are deliberately handled independently of prefixes.
+pub fn parse_report(xml : String, collection : String) -> Batch raise {
+  if xml.length() > 2097152 { raise Invalid("XML exceeds 2 MiB") }
+  let root = @webdav.parse_xml(xml)
+  if root.uri != "DAV:" || root.name != "multistatus" {
+    raise Invalid("expected DAV multistatus")
+  }
+  let tokens = children(root, "sync-token")
+  if tokens.length() > 1 { raise Invalid("duplicate sync-token") }
+  let token = text(root, "sync-token")
+  if token.length() > 8192 { raise Invalid("token too large") }
+  let changes : Array[Change] = []
+  let mut truncated = false
+  for response in children(root, "response") {
+    let href = text(response, "href")
+    if href == "" || href.length() > 8192 { raise Invalid("invalid href") }
+    let direct = text(response, "status")
+    if href == collection {
+      if status(direct, "507") { truncated = true }
+      else if direct != "" && !status(direct, "200") { raise Invalid("collection failure") }
+      continue
+    }
+    if changes.length() >= 10000 { raise Invalid("too many resources") }
+    if changes.any(c => c.href == href) { raise Invalid("duplicate href") }
+    if status(direct, "404") {
+      changes.push({ href, etag: "", deleted: true })
+      continue
+    }
+    if direct != "" && !status(direct, "200") { raise Invalid("resource failure") }
+    let mut etag = ""
+    let mut is_collection = false
+    for ps in children(response, "propstat") {
+      if status(text(ps, "status"), "200") {
+        for prop in children(ps, "prop") {
+          let candidate = text(prop, "getetag")
+          if candidate != "" { etag = candidate }
+          for rt in children(prop, "resourcetype") {
+            if children(rt, "collection").length() > 0 { is_collection = true }
+          }
+        }
+      }
+    }
+    if is_collection { continue }
+    if etag == "" || etag.length() > 8192 { raise Invalid("missing successful ETag; propstat 404 is not deletion") }
+    changes.push({ href, etag, deleted: false })
+  }
+  if truncated && token == "" { raise Invalid("truncated report without continuation token") }
+  { token, changes, truncated }
+}
+
+///| Detect only the expanded DAV valid-sync-token error, not arbitrary HTTP 403.
+pub fn invalid_token(xml : String) -> Bool {
+  try {
+    if xml.length() > 2097152 { return false }
+    let e = @webdav.parse_xml(xml)
+    e.uri == "DAV:" && e.name == "error" && children(e, "valid-sync-token").length() == 1
+  } catch { _ => false }
+}
+
+///|
+fn escape(s : String) -> String {
+  s.replace(old="&", new="&amp;").replace(old="<", new="&lt;").replace(old=">", new="&gt;").replace(old="\"", new="&quot;").replace(old="'", new="&apos;")
+}
+
+///|
+pub fn report_request(token : String) -> String raise SyncError {
+  if token.length() > 8192 { raise Invalid("token too large") }
+  "<?xml version='1.0'?><D:sync-collection xmlns:D='DAV:'><D:sync-token>" + escape(token) + "</D:sync-token><D:sync-level>1</D:sync-level><D:prop><D:getetag/></D:prop></D:sync-collection>"
+}
+
+///| A full scan may remove old records only after all pages and GETs succeeded.
+///| Any missing body, ETag race, truncation or budget overflow aborts the transaction.
+pub fn commit(old : Snapshot, batch : Batch, fetched : Array[Resource], full : Bool) -> Snapshot raise SyncError {
+  if batch.truncated { raise Invalid("complete scan barrier: continuation pending") }
+  if batch.changes.length() > 10000 || fetched.length() > 10000 { raise Invalid("resource budget") }
+  let next : Array[Resource] = if full { [] } else { old.resources.copy() }
+  for change in batch.changes {
+    let mut found : Resource? = None
+    for r in fetched {
+      if r.href == change.href {
+        if found is Some(_) { raise Invalid("duplicate fetched href") }
+        found = Some(r)
+      }
+    }
+    if !change.deleted {
+      guard found is Some(r) else { raise Invalid("missing GET body") }
+      if r.etag != change.etag { raise Invalid("ETag race: retry REPORT without advancing checkpoint") }
+      if r.body.length() > 1398104 { raise Invalid("ICS exceeds 1 MiB encoded budget") }
+    }
+    for i = next.length() - 1; i >= 0; i = i - 1 {
+      if next[i].href == change.href { next.remove(i) |> ignore }
+    }
+    if !change.deleted {
+      match found { Some(r) => next.push(r); None => () }
+    }
+  }
+  { token: batch.token, resources: next }
+}
+
+///| Conditional writes never silently overwrite. The host must send this exact header.
+pub fn write_condition(etag : String) -> String raise SyncError {
+  if etag == "" || etag.has_prefix("W/") || etag.contains("\r") || etag.contains("\n") || !etag.has_prefix("\"") || !etag.has_suffix("\"") {
+    raise Invalid("a strong quoted ETag is required")
+  }
+  etag
+}
