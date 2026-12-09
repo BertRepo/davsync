@@ -30,7 +30,6 @@ python3.12 -m venv .venv
 node tools/verify.mjs --interop
 ```
 
-Linux命令是可复现入口；本记录尚不声称Linux/远程CI已实跑。CI配置有固定compiler/core下载SHA、check/build/test/consumer/faults/two-server互通。
 
 ## 实际执行结果
 
@@ -101,7 +100,7 @@ Linux命令是可复现入口；本记录尚不声称Linux/远程CI已实跑。C
 - registry update挂起，终止后使用已发布归档+SHA固定的项目内workspace依赖。
 - Radicale3.7.5启动发生WinError1314 symlink权限探测失败；降到未修改的3.5.10后正常运行。没有假称3.7.5已互通。
 - Xandikos失效token返回412而非Radicale403；仅明确DAV valid-sync-token错误允许fallback。
-- Windows进程退出恢复已测；断电持久性、网络文件系统、跨机排他锁未验证。Unix目录fsync路径已实现但本记录不声称已实测。
+- Windows与Linux进程退出恢复已测，Linux验证执行了Unix目录fsync路径；断电持久性、网络文件系统、跨机排他锁未验证。
 - native/Wasm、Nextcloud/iCloud/Google OAuth/无限资源规模均未验证；无自动双向合并。
 - 远程CI、公开仓库、Mooncakes发布、公开Issues/PR、人工申报待真实执行；本地git提交是真实实现里程碑，不伪造公开维护历史。
 
