@@ -36,6 +36,8 @@ export async function sync(collection,store) {
     }
     const next=core('finish',{session,fetched});
     next.collection=url.href;
+    // Commit display freshness with the same atomic checkpoint as the raw resources.
+    next.lastSuccess=new Date().toISOString();
     await save(next);
     return {resources:next.resources.length,token:next.token,full:session.full,pages:session.pages,requests};
   });
