@@ -17,16 +17,16 @@ if (command === 'stop') {
   process.env.DAVSYNC_USER = 'demo'; process.env.DAVSYNC_PASSWORD = 'synthetic-only';
   const directory = path.join(ROOT,'.test-data/board');
   const python = process.platform === 'win32' ? path.join(ROOT,'.venv/Scripts/python.exe') : path.join(ROOT,'.venv/bin/python');
-  let child = null, stopping = false, backendBusy = false;
+  let child = null, stopping = false, backendBusy = false, runtimeOwned = false;
   const servers = [];
   const free = port => new Promise((resolve,reject)=>{const s=net.createServer();s.once('error',reject);s.listen(port,'127.0.0.1',()=>s.close(resolve));});
   async function stopBackend() {
     if (!child) return;
     const owned = child; child = null;
-    if (owned.exitCode === null && owned.signalCode === null) {const exited = once(owned,'exit');owned.kill();await exited;}
+    if (owned.pid && owned.exitCode === null && owned.signalCode === null) {const exited = once(owned,'exit');owned.kill();await exited;}
   }
   async function startBackend() {
-    if (child && child.exitCode === null) return;
+    if (child && child.exitCode === null && child.signalCode === null) return;
     await free(18546);
     child = spawn(python,['-m','radicale','--config',path.join(directory,'radicale.conf')],{cwd:ROOT,stdio:'inherit',env:{...process.env,PYTHONUNBUFFERED:'1'}});
     let spawnError; child.on('error',e=>{spawnError=e;});
@@ -40,13 +40,16 @@ if (command === 'stop') {
   }
   const backend = {status:()=>({online:!!child && child.exitCode===null,pid:child?.pid || null}),set:async online=>{
     if(backendBusy)throw new Error('测试服务切换中');backendBusy=true;
-    try {await (online ? startBackend() : stopBackend());}finally {backendBusy=false;}
+    try {await (online ? startBackend() : stopBackend());if(runtimeOwned)await writeRuntime();}finally {backendBusy=false;}
   }};
+  async function writeRuntime() {
+    await fs.writeFile(path.join(directory,'runtime.json'),JSON.stringify({pid:process.pid,radicalePid:child?.pid || null,board:'http://127.0.0.1:4186',external:'http://127.0.0.1:4188',collection:COLLECTION},null,2));
+  }
   async function shutdown() {
     if(stopping)return;stopping=true;
     await Promise.all(servers.map(s=>new Promise(resolve=>s.close(resolve))));
     await stopBackend();
-    await fs.unlink(path.join(directory,'runtime.json')).catch(()=>{});
+    if(runtimeOwned)await fs.unlink(path.join(directory,'runtime.json')).catch(()=>{});
     console.log('DavSync 看板、外部客户端与受管 Radicale 均已停止；合成数据保留。');
   }
   process.on('SIGINT',()=>shutdown().catch(console.error));process.on('SIGTERM',()=>shutdown().catch(console.error));
@@ -73,7 +76,8 @@ if (command === 'stop') {
       const {server,port} = createBoardServer({external,backend,shutdown});
       servers.push(server);await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(port,'127.0.0.1',resolve);});
     }
-    await fs.writeFile(path.join(directory,'runtime.json'),JSON.stringify({pid:process.pid,radicalePid:child.pid,board:'http://127.0.0.1:4186',external:'http://127.0.0.1:4188',collection:COLLECTION},null,2));
+    await writeRuntime();
+    runtimeOwned = true;
     console.log('看板 http://127.0.0.1:4186\n外部日历客户端 http://127.0.0.1:4188\n停止：node tools/board.mjs stop');
   } catch(e) {console.error(e);await shutdown();process.exitCode=1;}
 } else {console.error('Usage: node tools/board.mjs start | stop');process.exitCode=1;}

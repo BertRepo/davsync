@@ -1,0 +1,25 @@
+{
+  "testedAt": "2026-12-10T02:54:53.688Z",
+  "node": "v22.23.5",
+  "server": "Radicale 3.5.10",
+  "board": "http://127.0.0.1:4186",
+  "external": "http://127.0.0.1:4188",
+  "collection": "http://127.0.0.1:18546/demo/board/",
+  "checks": [
+    "initial real Radicale REPORT/GET through MoonBit core, 3+ synthetic resources",
+    "independent external client PUT appears on board only after manual HTTP sync",
+    "conditional external update changes UTC time; stale ETag returns conflict",
+    "real RRULE resource cached, explicitly not expanded or placed on timeline",
+    "actual Radicale process stopped: sync fails, exact snapshot/token/raw bodies and last-success unchanged; cached GET still readable",
+    "same Radicale storage restarted: reconnect sync succeeds and error clears",
+    "external conditional DELETE removes both remote resource and synced cache entry",
+    "third-party UID resource is read-only in auxiliary client and API refuses rewriting it",
+    "arbitrary resource URL and foreign Origin rejected",
+    "whole Node host + Radicale restart preserves exact committed snapshot and last-success; next incremental sync succeeds"
+  ],
+  "lastSuccess": "2026-12-10T02:54:53.385Z",
+  "resources": 3,
+  "finalSnapshotSHA256": "165b29de46212cd3861064e24043f261ad653b43eb3903952d392c31658e09e3",
+  "scope": "Loopback synthetic data only. Browser behavior verified separately by parent.",
+  "restartedAt": "2026-12-10T02:55:25.989Z"
+}

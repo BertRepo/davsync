@@ -1,10 +1,10 @@
 const $ = id => document.getElementById(id);
 const cacheKey = 'davsync-board-v1';
-let state = {events:[],lastSuccess:null}, range = 1, busy = false;
+let state = {events:[],lastSuccess:null}, range = 1, busy = false, localOnly = false;
 const dateKey = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const node = (tag,text,className) => {const e=document.createElement(tag);e.textContent=text;if(className)e.className=className;return e;};
 const clock = iso => new Date(iso).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false});
-function render(localOnly=false) {
+function render() {
   const now=new Date(), begin=new Date(now.getFullYear(),now.getMonth(),now.getDate());
   $('date').replaceChildren(node('b',String(now.getDate()).padStart(2,'0')),node('span',now.toLocaleDateString('zh-CN',{month:'long',weekday:'long'})));
   $('zone').textContent='显示时区：'+Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -12,6 +12,7 @@ function render(localOnly=false) {
   $('today').setAttribute('aria-pressed',String(range===1));$('week').setAttribute('aria-pressed',String(range===7));
   $('status').textContent=busy || state.running ? '正在同步…' : localOnly ? '离线浏览 · 浏览器缓存' : state.lastError ? '同步失败 · 本机缓存可读' : state.lastSuccess ? '本机缓存已就绪' : '尚无缓存 · 请先同步';
   $('freshness').textContent='上次成功：'+(state.lastSuccess ? new Date(state.lastSuccess).toLocaleString('zh-CN',{hour12:false}) : '尚未同步');
+  $('summary').hidden=!state.lastSummary;$('summary').textContent=state.lastSummary ? `最近一次同步：新增 ${state.lastSummary.added} · 更新 ${state.lastSummary.updated} · 删除 ${state.lastSummary.deleted}（本次运行）` : '';
   $('error').hidden=!state.lastError;$('error').textContent=state.lastError || '';$('sync').disabled=busy || state.running;
   const list=$('events');list.replaceChildren();let count=0;
   for(let offset=0;offset<range;offset++) {
@@ -31,8 +32,8 @@ function render(localOnly=false) {
   for(const e of unsupported){const box=node('article','','warning');box.append(node('strong',e.title),node('p',e.warning));$('warnings').append(box);}
 }
 async function load() {
-  try {const r=await fetch('/api/state',{cache:'no-store'});if(!r.ok)throw new Error('读取缓存 HTTP '+r.status);state=await r.json();try{localStorage.setItem(cacheKey,JSON.stringify({version:1,state}));}catch{}render();}
-  catch(e) {state.lastError='本地宿主暂不可达，当前显示浏览器上次缓存。启动服务后可重新同步。';render(true);}
+  try {const r=await fetch('/api/state',{cache:'no-store'});if(!r.ok)throw new Error('读取缓存 HTTP '+r.status);state=await r.json();localOnly=false;try{localStorage.setItem(cacheKey,JSON.stringify({version:1,state}));}catch{}render();}
+  catch(e) {localOnly=true;state.running=false;state.lastError='本地宿主暂不可达，当前显示浏览器上次缓存。启动服务后可重新同步。';render();}
 }
 $('today').onclick=()=>{range=1;render();};$('week').onclick=()=>{range=7;render();};
 $('sync').onclick=async()=>{

@@ -4,6 +4,12 @@
 
 [English](README.en.md) · [中文入门](docs/GETTING_STARTED.zh-CN.md) · [API 与恢复合同](docs/ARCHITECTURE.md) · [实际验证](VERIFICATION.md)
 
+## 本地可操作日程看板
+
+运行 `node tools/board.mjs start`，打开 <http://127.0.0.1:4186> 查看今天与未来 7 天、离线缓存、手动同步、错误和最后成功时间；<http://127.0.0.1:4188> 是独立外部日历操作页，真实通过 HTTP 向隔离 Radicale 增改删。停止：`node tools/board.mjs stop`。合成数据保留供继续体验，不接触真实日历。
+
+准备环境、ICS 显示范围、两种离线情形及验收命令见 [中文运行与验收说明](docs/LOCAL_BOARD.zh-CN.md)。本地示例仍由 MoonBit 执行同步决策，网页不重写同步状态机。
+
 ## 为什么使用
 
 给 MoonBit 日历备份、桌面缓存和只读 Agent 一个共享的同步决策库。ICS 是原始字节，不展开 RRULE、VTIMEZONE，也不改 SEQUENCE。不是完整日历应用；不实现 OAuth、账号发现、邀请/调度或离线双向合并。
