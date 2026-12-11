@@ -23,6 +23,7 @@ jobs:
           curl -fsSL 'https://cli.moonbitlang.com/cores/core-1.0.0-rc1%2B3c0520448.tar.gz' -o "$RUNNER_TEMP/core.tar.gz"
           echo "a3f7d82f1195e28ad9aad7b9b8b4cbca490cbf8146b306a376ea3beba4173751  $RUNNER_TEMP/core.tar.gz" | sha256sum -c -
           tar xzf "$RUNNER_TEMP/core.tar.gz" -C "$MOON_HOME/lib"
+          chmod +x "$MOON_HOME"/bin/* "$MOON_HOME/bin/internal/tcc"
           export PATH="$MOON_HOME/bin:$PATH"
           moon -C "$MOON_HOME/lib/core" bundle --warn-list -a --all
           echo "MOON_HOME=$MOON_HOME" >> "$GITHUB_ENV"
