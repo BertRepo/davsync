@@ -72,8 +72,9 @@ runner 创建自己的测试存储、启动 127.0.0.1:18542/18543 两个临时�
 - token 仅当不透明字符串使用。403/412 必须同时含 DAV namespace 的 valid-sync-token 才重扫；其他错误保留旧状态。
 - 507 分页和 full scan 未完成时禁止删除或提交。崩溃后从旧 checkpoint 重放整个未提交事务。
 - same-origin absolute URI 与 absolute path 统一身份；解码 unreserved percent escapes；拒绝 encoded separator、嵌套 escape、dot-segment 和跨 collection href。
-- XML 2 MiB，ICS 单项 1 MiB，快照正文累计 64 MiB，最多 10,000 资源、64 页、256 请求、15 秒/请求。XML 底座另有 depth 32 / node 10,000 限制。
+- Node 宿主每轮最多发 256 个 HTTP 请求。一次列表请求后最多还能下载 255 项，分页会进一步占用预算。超预算时保留上次快照和同步进度。
+- XML 单次响应上限 2 MiB，ICS 单项上限 1 MiB，快照正文累计上限约 64 MiB。更多限制见[架构说明](docs/ARCHITECTURE.md#limits)。
 - 同一目录 `writer.lock` 排他。异常退出遗留锁需先确认 PID 已退出，再执行 `unlock STORE PID`；不自动按时间删除锁。孤立 `.tmp` 不参与恢复。
-- 不宣称 native、Wasm、Nextcloud、iCloud 或所有 CalDAV 服务器已验证；远程 CI 与 Mooncakes 发布仍待实际执行。
+- 当前支持 JS + Node.js。已验证的 CalDAV 服务是 Radicale 和 Xandikos。
 
-代码采用 MIT。第三方与来源见 [来源许可](SOURCES_AND_LICENSES.md)。本项目不是行业首创，也没有第三方采用承诺。
+代码采用 MIT。第三方依赖见[来源许可](SOURCES_AND_LICENSES.md)。

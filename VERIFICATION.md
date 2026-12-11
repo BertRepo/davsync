@@ -102,5 +102,5 @@ node tools/verify.mjs --interop
 - Xandikos失效token返回412而非Radicale403；仅明确DAV valid-sync-token错误允许fallback。
 - Windows与Linux进程退出恢复已测，Linux验证执行了Unix目录fsync路径；断电持久性、网络文件系统、跨机排他锁未验证。
 - native/Wasm、Nextcloud/iCloud/Google OAuth/无限资源规模均未验证；无自动双向合并。
-- 远程CI、公开仓库、Mooncakes发布、公开Issues/PR、人工申报待真实执行；本地git提交是真实实现里程碑，不伪造公开维护历史。
+- 测试覆盖自建的 Radicale 与 Xandikos 实例。托管 CI 结果见 [GitHub Actions](https://github.com/BertRepo/davsync/actions)。
 

@@ -1,5 +1,6 @@
 name = "davsync/core"
 version = "0.1.0"
+repository = "https://github.com/BertRepo/davsync"
 license = "MIT"
 readme = "README.md"
 preferred_target = "js"
