@@ -69,6 +69,12 @@ Canonicalization accepts absolute HTTP(S) URIs and absolute paths. The configure
 
 The XML parser expands namespace URIs and local names. DAV:response, DAV:href, DAV:status and DAV:propstat are interpreted structurally. Tokens in a spoofed namespace and nested tokens are ignored. Ambiguous duplicate canonical hrefs, missing successful ETags and duplicate root tokens fail closed.
 
+## Download planning
+
+`plan(session)` requires a complete listing. A matching canonical href and strong ETag permit reuse. A full scan removes missing entries, while an incremental scan preserves unmentioned entries. An initial REPORT containing tombstones triggers a separate Depth 1 PROPFIND to confirm membership. `finish` rechecks validators before returning a snapshot.
+
+The Node host accepts `concurrency` (1–32, default 4), `maxPages`, `maxDownloads`, `maxRequests`, `maxBytes`, `timeoutMs`, `signal`, `request` and `onProgress` as options to `sync`. On failure it aborts outstanding GETs and waits for the workers before releasing the store lock.
+
 ## Limits
 
 | Boundary | Limit |
@@ -77,7 +83,7 @@ The XML parser expands namespace URIs and local names. DAV:response, DAV:href, D
 | XML parser depth / node count | 32 / 10,000 |
 | Individual GET raw bytes | 1 MiB |
 | Snapshot aggregate base64 bodies | 89,478,488 chars (64 MiB raw equivalent ceiling) |
-| Resources / listing pages / HTTP requests | 10,000 / 64 / 256 |
+| Resources / listing pages / HTTP requests | 10,000 / 64 / 10,064 |
 | Token and href length | 8,192 characters |
 | HTTP timeout / bridge CPU timeout | 15 s / 10 s |
 | Snapshot file read cap | 150 MiB |

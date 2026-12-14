@@ -37,14 +37,27 @@ node tools/verify.mjs --interop
 |---|---|
 | `node tools/bootstrap.mjs` | PASS；固定项目内依赖，归档下载SHA匹配 |
 | `moon check . cmd/bridge --target js` | PASS；第三方和部分本项目旧derive语法有deprecation warnings，无错误 |
-| `moon test . --target js` | **13/13 PASS** |
+| `moon test . --target js` | **16/16 PASS** |
 | `moon build cmd/bridge --target js --release` | PASS；实际JS产物位于workspace `_build/js/release/build/davsync/core/cmd/bridge/bridge.js` |
 | `moon run examples/consumer --target js` | PASS；独立MoonBit module输出Resources1、opaque-demo |
 | `node tests/faults.mjs` | **15场景 PASS**；peer随机loopback端口，finally关闭 |
 | `node tools/interop.mjs` | **Radicale + Xandikos 均PASS**，runner finally关闭18542/18543服务 |
 | `node host/cli.mjs sync/inspect/export ...` | 作为互通测试内真实子进程执行，对两个服务器均退出0；export逐字节等于快照原始GET内容 |
 
-## MoonBit 13个单测
+## 1,000 条日历资源
+
+`node tools/verify.mjs --interop --scale` 会在 Radicale 导入合成日历并检查原始正文。下表为 Linux 和 Windows 各一次本机运行，计时不含导入和清理。请求数包含列表和 GET。
+
+| 场景 | 总请求 | GET | Linux | Windows |
+|---|---:|---:|---:|---:|
+| 首次同步 | 1,001 | 1,000 | 11,703 ms | 117,628 ms |
+| 修改 3 条 | 4 | 3 | 229 ms | 1,540 ms |
+| 令牌失效，另改 1 条 | 3 | 1 | 1,025 ms | 3,888 ms |
+| 无变化 | 1 | 0 | 206 ms | 1,366 ms |
+
+恢复时复用 999 条。测试还会故意把请求上限调到 3，检查超限后的快照与原文件逐字节相同。Windows 测试为慢磁盘预留了 180 秒单请求时限，命令行默认仍为 15 秒。
+
+## MoonBit 核心单测
 
 1. DAV expanded name、伪namespace token忽略、opaque token实体解码。
 2. 集合507 continuation与资源response404删除。
@@ -59,6 +72,12 @@ node tools/verify.mjs --interop
 11. 同origin绝对URI/路径、unreserved percent、Unicode identity一致。
 12. encoded separator、nested escape、dot traversal、跨origin拒绝。
 13. absolute collection507和canonical duplicate拒绝。
+
+14. 拒绝冲突的响应状态和 ETag。
+15. 初始列表含删除记录时重新核对集合成员。
+16. 恢复时按规范化地址和强 ETag 复用资源。
+
+另有 5 项客户端测试和 7 项日程读取测试。设置 `DAVSYNC_TEST_CLIENT=1` 后，互通脚本还会在两台服务器上各运行两轮独立 MoonBit 网络示例。
 
 ## Scripted peer 的15个独立故障断言
 

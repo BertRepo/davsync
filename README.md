@@ -1,8 +1,24 @@
 # DavSync
 
-可恢复的 CalDAV 单日历同步核心，使用 MoonBit 实现 RFC 6578 状态机、namespace-safe XML 解释、分页、失效 token 恢复、删除屏障、资源身份规范化和 ETag 核验。Node.js 负责 HTTP 和原子文件 IO。当前可运行目标是 **JS + Node 22**。
+可恢复的 CalDAV 单日历同步核心，使用 MoonBit 实现 RFC 6578 状态机、namespace-safe XML 解释、分页、失效 token 恢复、删除屏障、资源身份规范化和 ETag 核验。MoonBit 应用可直接调用异步客户端。命令行工具通过 Node.js 访问网络并原子保存快照。当前可运行目标是 **JS + Node 22**。
 
 [English](README.en.md) · [中文入门](docs/GETTING_STARTED.zh-CN.md) · [API 与恢复合同](docs/ARCHITECTURE.md) · [实际验证](VERIFICATION.md)
+
+## 在 MoonBit 中同步日历
+
+在 JS 目标的异步函数中调用 `davsync/core/client`。以下代码使用同一个客户端刷新两次，默认缓存保存在内存中。
+
+```mbt
+let client = @client.Client::new(collection, transport=@client.fetch_transport(
+  authorization=@client.basic_auth(user, password),
+))
+let first = client.sync()
+println(first.snapshot.resources.length())
+let refresh = client.sync()
+println(refresh.downloaded)
+```
+
+[独立示例](examples/live/main.mbt)通过本地 `moon.work` 引用源码。克隆仓库后，按[接入指南](docs/CLIENT.md)配置测试日历和认证。需要按日期筛选 UTC 或全天事件时，可用[只读日程包](docs/ICAL.md)解析快照中的原始正文。
 
 ## 本地可操作日程看板
 
@@ -23,10 +39,11 @@
 ```sh
 node tools/bootstrap.mjs
 moon check . cmd/bridge --target js
-moon test . --target js
+moon test . client ical --target js
 moon build cmd/bridge --target js --release
 moon run examples/consumer --target js
 node tests/faults.mjs
+node tests/downloads.mjs
 ```
 
 依赖下载脚本固定 WebDAV 0.4.2 ZIP 的 SHA256，提取到项目内 `.mooncakes`；workspace 只解析这个本地副本，不改变全局依赖。构建使用明确的包路径，避免编译第三方附带的无关 CLI。
@@ -57,14 +74,14 @@ Python 3.12，所有包安装到项目 venv：
 python -m venv .venv
 # Windows: .venv\Scripts\python.exe -m pip install -r tests/requirements.txt
 .venv/bin/python -m pip install -r tests/requirements.txt
-node tools/interop.mjs
+node tools/interop.mjs --scale
 ```
 
 runner 创建自己的测试存储、启动 127.0.0.1:18542/18543 两个临时服务，在 finally 中关闭；不使用个人日历。Windows Radicale 3.7.5 因 symlink 权限探测失败，测试固定 3.5.10。
 
 ## MoonBit 消费者
 
-[独立消费者模块](examples/consumer/main.mbt) 通过公开 API 使用 `begin_at → report_request → accept_report → finish`。应用执行 HTTP 后将响应交回状态机；只有 `phase == "fetch"` 且所有 GET 的 ETag 匹配时，finish 才生成可提交 Snapshot。消费者示例使用离线 fixture；真实网络由 CLI/互通测试覆盖。
+[独立消费者模块](examples/consumer/main.mbt) 通过公开 API 使用 `begin_at → report_request → accept_report → plan → finish`。应用执行 HTTP 后将响应交回状态机；只有 `phase == "fetch"` 且所有 GET 的 ETag 匹配时，finish 才生成可提交 Snapshot。这个示例使用固定响应。CI 还会运行上面的网络示例，在两台服务器上核对首次同步和空增量的下载次数。
 
 ## 关键边界
 
@@ -72,7 +89,7 @@ runner 创建自己的测试存储、启动 127.0.0.1:18542/18543 两个临时�
 - token 仅当不透明字符串使用。403/412 必须同时含 DAV namespace 的 valid-sync-token 才重扫；其他错误保留旧状态。
 - 507 分页和 full scan 未完成时禁止删除或提交。崩溃后从旧 checkpoint 重放整个未提交事务。
 - same-origin absolute URI 与 absolute path 统一身份；解码 unreserved percent escapes；拒绝 encoded separator、嵌套 escape、dot-segment 和跨 collection href。
-- Node 宿主每轮最多发 256 个 HTTP 请求。一次列表请求后最多还能下载 255 项，分页会进一步占用预算。超预算时保留上次快照和同步进度。
+- Node 宿主默认并发下载 4 项，每轮最多 64 次列表请求、10,000 次下载。完整重扫时，规范化地址和强 ETag 均相同的资源直接复用。超预算时保留上次快照。
 - XML 单次响应上限 2 MiB，ICS 单项上限 1 MiB，快照正文累计上限约 64 MiB。更多限制见[架构说明](docs/ARCHITECTURE.md#limits)。
 - 同一目录 `writer.lock` 排他。异常退出遗留锁需先确认 PID 已退出，再执行 `unlock STORE PID`；不自动按时间删除锁。孤立 `.tmp` 不参与恢复。
 - 当前支持 JS + Node.js。已验证的 CalDAV 服务是 Radicale 和 Xandikos。
