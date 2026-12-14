@@ -23,6 +23,8 @@ pub fn invalid_token(String) -> Bool
 
 pub fn parse_report(String, String) -> Batch raise
 
+pub fn plan(Session) -> SyncPlan raise SyncError
+
 pub fn report_request(String) -> String raise SyncError
 
 pub fn write_condition(String) -> String raise SyncError
@@ -31,6 +33,10 @@ pub fn write_condition(String) -> String raise SyncError
 #derive(@debug.Debug)
 pub(all) suberror SyncError {
   Invalid(String)
+  AuthenticationFailed(Int32)
+  ETagMismatch(String)
+  MissingResource(String)
+  LimitExceeded(String)
 }
 
 // Types and methods
@@ -70,6 +76,13 @@ pub(all) struct Session {
 pub(all) struct Snapshot {
   token : String
   resources : Array[Resource]
+}
+
+#derive(@debug.Debug, @json.ToJson)
+pub struct SyncPlan {
+  fetch : Array[Change]
+  reuse : Array[Resource]
+  remove : Array[String]
 }
 
 // Type aliases

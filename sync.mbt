@@ -1,5 +1,10 @@
 ///| DavSync owns protocol decisions; the host owns only HTTP and durable bytes.
-pub(all) suberror SyncError { Invalid(String) } derive(Debug)
+pub(all) suberror SyncError { Invalid(String)
+  AuthenticationFailed(Int)
+  ETagMismatch(String)
+  MissingResource(String)
+  LimitExceeded(String)
+} derive(Debug)
 
 ///|
 pub(all) struct Change {
@@ -63,6 +68,7 @@ pub fn parse_report(xml : String, collection : String) -> Batch raise {
   if token.length() > 8192 { raise Invalid("token too large") }
   let changes : Array[Change] = []
   let collection_identity = canonical_href(collection,collection)
+  let seen : Map[String, Bool] = {}
   let mut truncated = false
   for response in children(root, "response") {
     let href = canonical_href(text(response, "href"),collection)
@@ -79,7 +85,8 @@ pub fn parse_report(xml : String, collection : String) -> Batch raise {
       continue
     }
     if changes.length() >= 10000 { raise Invalid("too many resources") }
-    if changes.any(c => c.href == href) { raise Invalid("duplicate href") }
+    if seen.contains(href) { raise Invalid("duplicate href") }
+    seen[href] = true
     if status(direct, "404") {
       changes.push({ href, etag: "", deleted: true })
       continue
@@ -135,28 +142,35 @@ pub fn report_request(token : String) -> String raise SyncError {
 pub fn commit(old : Snapshot, batch : Batch, fetched : Array[Resource], full : Bool) -> Snapshot raise SyncError {
   if batch.truncated { raise Invalid("complete scan barrier: continuation pending") }
   if batch.changes.length() > 10000 || fetched.length() > 10000 { raise Invalid("resource budget") }
-  let next : Array[Resource] = if full { [] } else { old.resources.copy() }
-  for change in batch.changes {
-    let mut found : Resource? = None
-    for r in fetched {
-      if r.href == change.href {
-        if found is Some(_) { raise Invalid("duplicate fetched href") }
-        found = Some(r)
+  let bodies : Map[String, Resource] = {}
+  let changes : Map[String, Change] = {}
+  for c in batch.changes {
+    if changes.contains(c.href) { raise Invalid("duplicate change") }
+    changes[c.href] = c
+  }
+  for r in fetched {
+    if bodies.contains(r.href) { raise Invalid("duplicate fetched href") }
+    guard changes.get(r.href) is Some(c) && !c.deleted else { raise Invalid("unexpected GET") }
+    bodies[r.href] = r
+  }
+  let next = []
+  for r in old.resources {
+    match changes.get(r.href) {
+      None => if !full { next.push(r) }
+      Some(c) if !c.deleted && c.etag == r.etag && !bodies.contains(r.href) => {
+        ignore(write_condition(r.etag))
+        bodies[r.href] = r
       }
-    }
-    if !change.deleted {
-      guard found is Some(r) else { raise Invalid("missing GET body") }
-      if r.etag != change.etag { raise Invalid("ETag race: retry REPORT without advancing checkpoint") }
-      if r.body.length() > 1398104 { raise Invalid("ICS exceeds 1 MiB encoded budget") }
-    }
-    for i = next.length() - 1; i >= 0; i = i - 1 {
-      if next[i].href == change.href { next.remove(i) |> ignore }
-    }
-    if !change.deleted {
-      match found { Some(r) => next.push(r); None => () }
+      _ => ()
     }
   }
-  if next.length() > 10000 { raise Invalid("snapshot resource budget") }
+  for c in batch.changes {
+    if c.deleted { continue }
+    guard bodies.get(c.href) is Some(r) else { raise MissingResource(c.href) }
+    if r.etag != c.etag { raise ETagMismatch(c.href) }
+    next.push(r)
+  }
+  if next.length() > 10000 { raise LimitExceeded("snapshot resources") }
   let mut total = 0
   for r in next {
     if r.body.length() > 1398104 { raise Invalid("ICS exceeds 1 MiB encoded budget") }

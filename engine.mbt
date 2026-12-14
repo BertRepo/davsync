@@ -26,6 +26,7 @@ pub fn accept_report(s : Session, http : Int, xml : String, collection : String)
   if !s.fallback && (http == 405 || http == 501) {
     return {old:s.old,full:true,fallback:true,token:"",changes:[],pages,phase:"report"}
   }
+  if http == 401 || http == 403 { raise AuthenticationFailed(http) }
   if http != 207 { raise Invalid("listing HTTP " + http.to_string()) }
   let b = parse_report(xml,collection)
   if !s.fallback && b.token == "" { raise Invalid("REPORT missing sync-token") }
@@ -34,13 +35,10 @@ pub fn accept_report(s : Session, http : Int, xml : String, collection : String)
     // Radicale can include tombstones in an initial REPORT. Confirm membership separately.
     return {old:s.old,full:true,fallback:true,token:"",changes:[],pages,phase:"report"}
   }
-  let changes = s.changes.copy()
-  for c in b.changes {
-    for i = changes.length() - 1; i >= 0; i = i - 1 {
-      if changes[i].href == c.href { changes.remove(i) |> ignore }
-    }
-    changes.push(c)
-  }
+  let updated : Map[String, Bool] = {}
+  for c in b.changes { updated[c.href] = true }
+  let changes = s.changes.filter(c => !updated.contains(c.href))
+  for c in b.changes { changes.push(c) }
   if changes.length() > 10000 { raise Invalid("resource budget exceeded") }
   if b.truncated && (s.fallback || b.token == s.token) {
     raise Invalid("continuation did not advance")

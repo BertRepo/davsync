@@ -77,9 +77,11 @@ pub fn canonical_href(href : String, collection : String) -> String raise SyncEr
 ///| Upgrade snapshot identities at the same boundary used for response and GET identities.
 pub fn begin_at(old : Snapshot, collection : String) -> Session raise SyncError {
   let resources : Array[Resource] = []
+  let seen : Map[String, Bool] = {}
   for r in old.resources {
     let href = canonical_href(r.href,collection)
-    if resources.any(item => item.href == href) {raise Invalid("duplicate canonical snapshot identity")}
+    if seen.contains(href) {raise Invalid("duplicate canonical snapshot identity")}
+    seen[href] = true
     resources.push({href,etag:r.etag,body:r.body})
   }
   begin({token:old.token,resources})
