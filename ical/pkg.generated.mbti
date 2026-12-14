@@ -1,0 +1,36 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "davsync/core/ical"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn between(Array[Event], String, String) -> Array[Event] raise IcalError
+
+pub fn parse(String) -> Array[Event] raise IcalError
+
+pub fn parse_base64(String) -> Array[Event] raise IcalError
+
+// Errors
+#derive(@debug.Debug)
+pub(all) suberror IcalError {
+  Invalid(String)
+  Unsupported(String)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub struct Event {
+  uid : String
+  summary : String
+  description : String
+  location : String
+  start : String
+  end : String
+  all_day : Bool
+}
+
+// Type aliases
+
+// Traits
