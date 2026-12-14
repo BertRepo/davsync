@@ -47,7 +47,7 @@ fn text(e : @webdav.XmlElement, name : String) -> String {
 ///|
 fn status(s : String, n : String) -> Bool {
   let parts = s.split(" ").collect()
-  parts.length() >= 2 && parts[1] == n
+  parts.length() >= 3 && (parts[0] == "HTTP/1.1" || parts[0] == "HTTP/1.0") && parts[1] == n && !s.contains("\r") && !s.contains("\n")
 }
 
 ///| Root token and DAV namespace are deliberately handled independently of prefixes.
@@ -68,6 +68,11 @@ pub fn parse_report(xml : String, collection : String) -> Batch raise {
     let href = canonical_href(text(response, "href"),collection)
     if href == "" || href.length() > 8192 { raise Invalid("invalid href") }
     let direct = text(response, "status")
+    let statuses = children(response, "status")
+    let props = children(response, "propstat")
+    if statuses.length() > 0 && (statuses.length() != 1 || direct == "" || props.length() > 0) {
+      raise Invalid("ambiguous response status")
+    }
     if href == collection_identity {
       if status(direct, "507") { truncated = true }
       else if direct != "" && !status(direct, "200") { raise Invalid("collection failure") }
@@ -82,10 +87,13 @@ pub fn parse_report(xml : String, collection : String) -> Batch raise {
     if direct != "" && !status(direct, "200") { raise Invalid("resource failure") }
     let mut etag = ""
     let mut is_collection = false
-    for ps in children(response, "propstat") {
+    for ps in props {
       if status(text(ps, "status"), "200") {
         for prop in children(ps, "prop") {
           let candidate = text(prop, "getetag")
+          if children(prop, "getetag").length() > 1 || (candidate != "" && etag != "" && candidate != etag) {
+            raise Invalid("ambiguous ETag")
+          }
           if candidate != "" { etag = candidate }
           for rt in children(prop, "resourcetype") {
             if children(rt, "collection").length() > 0 { is_collection = true }
@@ -95,6 +103,7 @@ pub fn parse_report(xml : String, collection : String) -> Batch raise {
     }
     if is_collection { continue }
     if etag == "" || etag.length() > 8192 { raise Invalid("missing successful ETag; propstat 404 is not deletion") }
+    ignore(write_condition(etag))
     changes.push({ href, etag, deleted: false })
   }
   if truncated && token == "" { raise Invalid("truncated report without continuation token") }
@@ -159,8 +168,12 @@ pub fn commit(old : Snapshot, batch : Batch, fetched : Array[Resource], full : B
 
 ///| Conditional writes never silently overwrite. The host must send this exact header.
 pub fn write_condition(etag : String) -> String raise SyncError {
-  if etag == "" || etag.has_prefix("W/") || etag.contains("\r") || etag.contains("\n") || !etag.has_prefix("\"") || !etag.has_suffix("\"") {
+  if etag.length() < 2 || etag.has_prefix("W/") || etag.contains("\r") || etag.contains("\n") || !etag.has_prefix("\"") || !etag.has_suffix("\"") {
     raise Invalid("a strong quoted ETag is required")
+  }
+  for i = 1; i < etag.length() - 1; i = i + 1 {
+    let c = etag[i].to_int()
+    if c < 33 || c == 34 || c == 127 || c > 255 { raise Invalid("invalid strong ETag") }
   }
   etag
 }

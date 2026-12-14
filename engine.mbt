@@ -29,6 +29,11 @@ pub fn accept_report(s : Session, http : Int, xml : String, collection : String)
   if http != 207 { raise Invalid("listing HTTP " + http.to_string()) }
   let b = parse_report(xml,collection)
   if !s.fallback && b.token == "" { raise Invalid("REPORT missing sync-token") }
+  if s.token == "" && b.changes.any(c => c.deleted) {
+    if s.fallback { raise Invalid("unexpected deletion in PROPFIND") }
+    // Radicale can include tombstones in an initial REPORT. Confirm membership separately.
+    return {old:s.old,full:true,fallback:true,token:"",changes:[],pages,phase:"report"}
+  }
   let changes = s.changes.copy()
   for c in b.changes {
     for i = changes.length() - 1; i >= 0; i = i - 1 {

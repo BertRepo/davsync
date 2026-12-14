@@ -23,7 +23,7 @@ export async function sync(collection,store) {
     const request=async(...args)=> {if(++requests>256) throw new Error('request budget exceeded');return transport(...args);};
     while(session.phase==='report') {
       const body=session.fallback ? "<D:propfind xmlns:D='DAV:'><D:prop><D:getetag/><D:resourcetype/></D:prop></D:propfind>" : core('request',{token:session.token});
-      const r=await request(url,{method:session.fallback?'PROPFIND':'REPORT',headers:{Depth:'1','Content-Type':'application/xml; charset=utf-8'},body});
+      const r=await request(url,{method:session.fallback?'PROPFIND':'REPORT',headers:{Depth:session.fallback?'1':'0','Content-Type':'application/xml; charset=utf-8'},body});
       session=core('accept',{session,status:r.status,xml:r.body.toString('utf8'),collection:url.href});
     }
     const fetched=[];

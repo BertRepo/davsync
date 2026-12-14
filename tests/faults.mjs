@@ -17,6 +17,10 @@ const before=await snapshot();
 let mode='interrupt', reports=0;
 const server=http.createServer(async(req,res)=>{
   let body=''; for await(const chunk of req)body+=chunk;
+  if ((req.method === 'REPORT' && (req.headers.depth !== '0' || !body.includes('<D:sync-level>1</D:sync-level>'))) ||
+      (req.method === 'PROPFIND' && req.headers.depth !== '1')) {
+    res.writeHead(400).end(); return;
+  }
   if(req.method==='REPORT') {
     reports++;
     if(mode==='missing-token') {res.writeHead(207);res.end("<d:multistatus xmlns:d='DAV:'/>");return;}
