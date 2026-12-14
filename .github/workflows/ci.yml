@@ -39,4 +39,7 @@ jobs:
           python -m venv .venv
           .venv/bin/python -m pip install -r tests/requirements.txt
       - run: node tests/downloads.mjs
+      - run: moon test client --target js
       - run: node tools/interop.mjs --scale
+        env:
+          DAVSYNC_TEST_CLIENT: '1'

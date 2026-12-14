@@ -1,0 +1,6 @@
+import {
+  "davsync/core/client" @client,
+  "moonbitlang/core/env",
+}
+
+pkgtype(kind: "executable")

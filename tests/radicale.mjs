@@ -14,6 +14,15 @@ try {
   const a=collection+'a.ics', b=collection+'b.ics';
   assert.equal((await req('PUT',a,ics('a','initial'),{'Content-Type':'text/calendar'})).status,201);
   assert.equal((await req('PUT',b,ics('b','delete me'),{'Content-Type':'text/calendar'})).status,201);
+  if (process.env.DAVSYNC_TEST_CLIENT === '1') {
+    const live = spawnSync('moon', ['-C','examples/live','run','.','--target','js','--target-dir',path.resolve('_build/live')], {
+      encoding:'utf8', env:{...process.env,DAVSYNC_COLLECTION:collection}, timeout:90000,
+    });
+    assert.equal(live.status, 0, live.stderr);
+    assert.match(live.stdout, /round=1 full=true resources=2 requests=3 downloaded=2/);
+    assert.match(live.stdout, /round=2 full=false resources=2 requests=1 downloaded=0/);
+    console.log(live.stdout);
+  }
   const first=await sync(collection,store);assert.equal(first.resources,2);assert.equal(first.full,true);assert.ok(first.token);
   let snapshot=JSON.parse(await fs.readFile(path.join(store,'snapshot.json')));
   const old=snapshot.resources.find(r=>r.href.endsWith('/a.ics'));

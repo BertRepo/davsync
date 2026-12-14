@@ -1,0 +1,85 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "davsync/core/client"
+
+import {
+  "davsync/core",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn basic_auth(String, String) -> String
+
+pub fn fetch_transport(authorization? : String, timeout_ms? : Int32) -> Transport
+
+pub fn memory_store() -> Store
+
+// Errors
+#derive(@debug.Debug)
+pub(all) suberror ClientError {
+  InvalidConfig(String)
+  Busy
+  Cancelled
+  Network(String)
+  Timeout(String)
+  Http(String, String, Int32)
+  Conflict(String)
+  Limit(String)
+  Protocol(@core.SyncError)
+  InvalidResponse(String)
+  Storage(String, String)
+}
+
+// Types and methods
+pub struct Client {
+  // private fields
+}
+pub fn Client::cancel(Self) -> Unit
+pub fn Client::new(String, transport? : Transport, store? : Store, concurrency? : Int32) -> Self raise ClientError
+pub async fn Client::sync(Self, progress? : (Progress) -> Unit) -> SyncResult raise ClientError
+
+#derive(Eq, @debug.Debug)
+pub enum Progress {
+  Listed(Int32)
+  Downloaded(Int32, Int32)
+  Saving
+}
+
+pub(all) struct Request {
+  verb : String
+  url : String
+  depth : String
+  body : String
+  if_match : String
+  max_bytes : Int32
+}
+
+pub(all) struct Response {
+  status : Int32
+  etag : String
+  body : Bytes
+}
+
+pub(all) struct Store {
+  load : async (String) -> @core.Snapshot?
+  save : async (String, @core.Snapshot) -> Unit
+}
+
+#derive(@debug.Debug)
+pub struct SyncResult {
+  snapshot : @core.Snapshot
+  full : Bool
+  pages : Int32
+  requests : Int32
+  downloaded : Int32
+  reused : Int32
+  removed : Int32
+  downloaded_bytes : Int32
+}
+
+pub(all) struct Transport {
+  send : async (Request) -> Response
+}
+
+// Type aliases
+
+// Traits
